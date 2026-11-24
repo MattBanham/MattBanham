@@ -42,16 +42,31 @@ await s('Page.navigate', { url: URL });
 await once('Page.loadEventFired');
 await s('Runtime.evaluate', { expression: 'document.fonts.ready', awaitPromise: true });
 await s('Runtime.evaluate', { expression: `(() => { const st = document.createElement('style');
-  st.textContent = '.nav,.hint,.skip{display:none!important} .reveal{opacity:1!important;transform:none!important} *{transition:none!important} .feature-lg{grid-template-columns:.82fr 1.18fr!important} .feature-flip{grid-template-columns:1.18fr .82fr!important}';
+  st.textContent = '.nav,.hint,.skip{display:none!important} .reveal{opacity:1!important;transform:none!important} *{transition:none!important} .feature-lg{grid-template-columns:.82fr 1.18fr!important} .feature-flip{grid-template-columns:1.18fr .82fr!important}' +
+    ' .hero{min-height:0!important} .hero-inner{padding:72px 16px 52px!important} .section{padding-top:64px!important;padding-bottom:8px!important}' +
+    ' .sec-head{margin-bottom:28px!important} .stack div{padding:18px 20px 6px 0!important} .contact{padding-top:56px!important;padding-bottom:56px!important}' +
+    ' .contact h2{margin-bottom:24px!important} .lab-layout{grid-template-columns:250px 1fr!important} .lab-stage{min-height:540px!important}';
   document.head.append(st); })()` });
 await sleep(800);
 
 // Resize viewport to the full page so every section counts as on-screen (demos pause when hidden).
 const H = (await s('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value;
 await s('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false });
-// Start the lab's Biosphere so its frame shows a living world.
-await s('Runtime.evaluate', { expression: "document.querySelector('#stageLoad').click()" });
-await sleep(4000);
+// Load Emergence (v3) in the lab and fast-forward it ~9 simulated minutes so multicellular life has evolved.
+await s('Runtime.evaluate', { expression: "document.querySelector('#labList button[data-v=\"v3\"]').click(); document.querySelector('#stageLoad').click()" });
+await sleep(3000);
+const inFrame = (js) => s('Runtime.evaluate', { returnByValue: true, expression: `document.querySelector('#stageFrame iframe').contentDocument.${js}` });
+// Drive the sim's frame loop with timers so virtual time moves it; a screenshot flushes the pending native frame.
+await s('Runtime.evaluate', { expression: `(() => { const w = document.querySelector('#stageFrame iframe').contentWindow;
+  w.requestAnimationFrame = (cb) => w.setTimeout(() => cb(w.performance.now()), 16); })()` });
+await s('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 10, height: 10, scale: 1 } });
+await inFrame(`querySelector('[data-speed="5"]').click()`);              // 16x
+{ const done = once('Emulation.virtualTimeBudgetExpired');
+  await s('Emulation.setVirtualTimePolicy', { policy: 'advance', budget: 34000 });
+  await done; }
+await inFrame(`querySelector('[data-speed="3"]').click()`);              // 4x while recording
+console.log(theme, 'v3', (await inFrame(`getElementById('clock').textContent`)).result.value);
+await sleep(1500);
 
 const seg = (await s('Runtime.evaluate', { returnByValue: true, expression: `(() => {
   const r = (q) => document.querySelector(q).getBoundingClientRect();
@@ -64,7 +79,7 @@ const seg = (await s('Runtime.evaluate', { returnByValue: true, expression: `(()
     { name: 'arc',   y0: y(arc.top) - 10,   y1: y(arc.bottom) + 10, frames: 165, step: 100 },
     { name: 'voicescript', y0: y(vs.top) - 10, y1: y(vs.bottom) + 10, frames: 210, step: 100 },
     { name: 'orqara', y0: y(vs.bottom) + 10, y1: y(grid.bottom) },
-    { name: 'lab',   y0: y(grid.bottom),    y1: y(lab.bottom) },
+    { name: 'lab',   y0: y(grid.bottom),    y1: y(lab.bottom),   frames: 60, step: 100 },
     { name: 'more',  y0: y(lab.bottom),     y1: y(foot.bottom) },
   ];
 })()` })).result.value;
