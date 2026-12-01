@@ -71,14 +71,14 @@ await sleep(1500);
 const seg = (await s('Runtime.evaluate', { returnByValue: true, expression: `(() => {
   const r = (q) => document.querySelector(q).getBoundingClientRect();
   const y = (v) => Math.round(v + scrollY);
-  const arc = r('.feature-lg:not(.feature-flip)'), vs = r('.feature-flip'), grid = r('.feature-grid'),
+  const arc = r('.feature-lg:not(.feature-flip)'), vs = r('.feature-flip'), va = r('#virtual-assistant'), grid = r('.feature-grid'),
         work = r('#work'), lab = r('#lab'), foot = r('.foot'), hero = r('.hero');
   return [
     { name: 'hero',  y0: y(hero.top),       y1: y(work.top),        frames: 48, step: 140 },
     { name: 'work',  y0: y(work.top),       y1: y(arc.top) - 10 },
     { name: 'arc',   y0: y(arc.top) - 10,   y1: y(arc.bottom) + 10, frames: 165, step: 100 },
     { name: 'voicescript', y0: y(vs.top) - 10, y1: y(vs.bottom) + 10, frames: 210, step: 100 },
-    { name: 'orqara', y0: y(vs.bottom) + 10, y1: y(grid.bottom) },
+    { name: 'orqara', y0: y(va.bottom) + 10, y1: y(grid.bottom) },
     { name: 'lab',   y0: y(grid.bottom),    y1: y(lab.bottom),   frames: 60, step: 100 },
     { name: 'more',  y0: y(lab.bottom),     y1: y(foot.bottom) },
   ];
