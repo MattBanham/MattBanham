@@ -1,10 +1,11 @@
 // Render the portfolio page's sections to PNG frames in ONE headless-Chromium session,
 // stepping virtual time so animations advance smoothly and deterministically.
-// usage: node capture.mjs <theme light|dark> <outdir>
+// usage: node capture.mjs <theme light|dark> <outdir> [section,section,...]
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const [theme = 'light', OUT = './out'] = process.argv.slice(2);
+const [theme = 'light', OUT = './out', only = ''] = process.argv.slice(2);
+const wanted = (name) => !only || only.split(',').includes(name);
 const CH = `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
 const URL = 'http://127.0.0.1:8765/';
 const W = 1000, DSF = 2, PORT = 9300 + (theme === 'dark' ? 1 : 0);
@@ -52,6 +53,7 @@ await sleep(800);
 // Resize viewport to the full page so every section counts as on-screen (demos pause when hidden).
 const H = (await s('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value;
 await s('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false });
+if (wanted('lab')) {
 // Load Emergence (v3) in the lab and fast-forward it ~9 simulated minutes so multicellular life has evolved.
 await s('Runtime.evaluate', { expression: "document.querySelector('#labList button[data-v=\"v3\"]').click(); document.querySelector('#stageLoad').click()" });
 await sleep(3000);
@@ -67,26 +69,31 @@ await inFrame(`querySelector('[data-speed="5"]').click()`);              // 16x
 await inFrame(`querySelector('[data-speed="3"]').click()`);              // 4x while recording
 console.log(theme, 'v3', (await inFrame(`getElementById('clock').textContent`)).result.value);
 await sleep(1500);
+}
 
 const seg = (await s('Runtime.evaluate', { returnByValue: true, expression: `(() => {
   const r = (q) => document.querySelector(q).getBoundingClientRect();
   const y = (v) => Math.round(v + scrollY);
-  const arc = r('.feature-lg:not(.feature-flip)'), vs = r('.feature-flip'), va = r('#virtual-assistant'), grid = r('.feature-grid'),
+  const at = (q) => { const b = r(q + ' .clip-demo img'); return { x: Math.round(b.left), y: y(b.top), w: Math.round(b.width), h: Math.round(b.height) }; };
+  const arc = r('.feature-lg:not(.feature-flip)'), vs = r('.feature-flip'), dw = r('#driftwold'), sy = r('#symbiogenesis'), grid = r('.feature-grid'),
         work = r('#work'), lab = r('#lab'), foot = r('.foot'), hero = r('.hero');
   return [
     { name: 'hero',  y0: y(hero.top),       y1: y(work.top),        frames: 48, step: 140 },
     { name: 'work',  y0: y(work.top),       y1: y(arc.top) - 10 },
     { name: 'arc',   y0: y(arc.top) - 10,   y1: y(arc.bottom) + 10, frames: 165, step: 100 },
     { name: 'voicescript', y0: y(vs.top) - 10, y1: y(vs.bottom) + 10, frames: 210, step: 100 },
-    { name: 'orqara', y0: y(va.bottom) + 10, y1: y(grid.bottom) },
+    // Recorded clips: only the still section is captured; tools/clips.sh lays the clip over its rect (page pixels).
+    { name: 'symbiogenesis', y0: y(sy.top) - 10, y1: y(sy.bottom) + 10, clip: at('#symbiogenesis') },
+    { name: 'driftwold', y0: y(dw.top) - 10, y1: y(dw.bottom) + 10, clip: at('#driftwold') },
+    { name: 'orqara', y0: y(dw.bottom) + 10, y1: y(grid.bottom) },
     { name: 'lab',   y0: y(grid.bottom),    y1: y(lab.bottom),   frames: 60, step: 100 },
     { name: 'more',  y0: y(lab.bottom),     y1: y(foot.bottom) },
   ];
-})()` })).result.value;
+})()` })).result.value.filter((x) => wanted(x.name));
 writeFileSync(`${OUT}/segments.json`, JSON.stringify(seg, null, 2));
 
 const shot = async (sg, file) => {
-  const { data } = await s('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: sg.y0, width: W, height: sg.y1 - sg.y0, scale: 1 } });
+  const { data } = await s('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: sg.y0, width: W, height: sg.y1 - sg.y0, scale: sg.clip ? 1 / DSF : 1 } });
   writeFileSync(file, Buffer.from(data, 'base64'));
 };
 for (const sg of seg.filter((x) => !x.frames)) await shot(sg, `${OUT}/${sg.name}.png`);
